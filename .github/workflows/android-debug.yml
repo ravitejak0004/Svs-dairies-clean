@@ -13,20 +13,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Extract uploaded source ZIP
+      - name: Extract uploaded bundle and nested source ZIP
         run: |
           set -e
-          ZIP_FILE=$(find . -maxdepth 1 -type f -iname '*.zip' -print -quit)
-          if [ -z "$ZIP_FILE" ]; then echo 'No source ZIP found at repository root'; exit 1; fi
-          mkdir -p extracted_source
-          unzip -o "$ZIP_FILE" -d extracted_source
-          if [ ! -f extracted_source/pubspec.yaml ]; then
-            PUBSPEC=$(find extracted_source -type f -name pubspec.yaml -print -quit)
-            if [ -z "$PUBSPEC" ]; then echo 'pubspec.yaml not found in ZIP'; exit 1; fi
-            PROJECT_DIR=$(dirname "$PUBSPEC")
+          OUTER=$(find . -maxdepth 1 -type f -iname '*.zip' -print -quit)
+          if [ -z "$OUTER" ]; then echo 'No ZIP found at repository root'; exit 1; fi
+          mkdir -p extracted_bundle
+          unzip -o "$OUTER" -d extracted_bundle
+          SOURCE_ZIP=$(find extracted_bundle -type f -iname '*source*.zip' -print -quit)
+          if [ -n "$SOURCE_ZIP" ]; then
+            mkdir -p extracted_source
+            unzip -o "$SOURCE_ZIP" -d extracted_source
+            ROOT=extracted_source
           else
-            PROJECT_DIR=extracted_source
+            ROOT=extracted_bundle
           fi
+          PUBSPEC=$(find "$ROOT" -type f -name pubspec.yaml -print -quit)
+          if [ -z "$PUBSPEC" ]; then echo 'pubspec.yaml not found after extracting ZIP bundle'; find "$ROOT" -maxdepth 4 -type f; exit 1; fi
+          PROJECT_DIR=$(dirname "$PUBSPEC")
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
       - uses: subosito/flutter-action@v2
         with:
