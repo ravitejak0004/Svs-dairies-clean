@@ -1,0 +1,49 @@
+name: SVS Dairies Android Debug Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - '*.zip'
+      - '.github/workflows/android-debug.yml'
+
+jobs:
+  build-debug:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract uploaded source ZIP
+        run: |
+          set -e
+          ZIP_FILE=$(find . -maxdepth 1 -type f -iname '*.zip' -print -quit)
+          if [ -z "$ZIP_FILE" ]; then echo 'No source ZIP found at repository root'; exit 1; fi
+          mkdir -p extracted_source
+          unzip -o "$ZIP_FILE" -d extracted_source
+          if [ ! -f extracted_source/pubspec.yaml ]; then
+            PUBSPEC=$(find extracted_source -type f -name pubspec.yaml -print -quit)
+            if [ -z "$PUBSPEC" ]; then echo 'pubspec.yaml not found in ZIP'; exit 1; fi
+            PROJECT_DIR=$(dirname "$PUBSPEC")
+          else
+            PROJECT_DIR=extracted_source
+          fi
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Generate Android scaffold if absent
+        run: |
+          cd "$PROJECT_DIR"
+          if [ ! -d android ]; then flutter create --platforms=android --org com.svsdairies .; fi
+      - name: Resolve dependencies
+        run: cd "$PROJECT_DIR" && flutter pub get
+      - name: Analyze source
+        run: cd "$PROJECT_DIR" && flutter analyze
+      - name: Build debug APK
+        run: cd "$PROJECT_DIR" && flutter build apk --debug
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: svs-dairies-debug-apk
+          path: ${{ env.PROJECT_DIR }}/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
